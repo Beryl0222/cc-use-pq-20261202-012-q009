@@ -1,0 +1,278 @@
+{
+  "version": "2026-12",
+  "concepts": [
+    {
+      "id": "cotton",
+      "label": "棉",
+      "category": "material",
+      "required": true,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "棉"
+        },
+        {
+          "language": "zh",
+          "text": "纯棉"
+        },
+        {
+          "language": "en",
+          "text": "cotton"
+        },
+        {
+          "language": "es",
+          "text": "algodón"
+        }
+      ],
+      "incompatible": [
+        "wool"
+      ]
+    },
+    {
+      "id": "wool",
+      "label": "羊毛",
+      "category": "material",
+      "required": false,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "羊毛"
+        },
+        {
+          "language": "en",
+          "text": "wool"
+        },
+        {
+          "language": "es",
+          "text": "lana"
+        }
+      ],
+      "incompatible": [
+        "cotton"
+      ]
+    },
+    {
+      "id": "sock",
+      "label": "袜子",
+      "category": "product",
+      "required": true,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "袜子"
+        },
+        {
+          "language": "zh",
+          "text": "袜"
+        },
+        {
+          "language": "en",
+          "text": "socks"
+        },
+        {
+          "language": "en",
+          "text": "sock"
+        },
+        {
+          "language": "es",
+          "text": "calcetines"
+        },
+        {
+          "language": "es",
+          "text": "calcetín"
+        }
+      ],
+      "incompatible": []
+    },
+    {
+      "id": "winter",
+      "label": "冬季",
+      "category": "property",
+      "required": false,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "冬季"
+        },
+        {
+          "language": "zh",
+          "text": "冬款"
+        },
+        {
+          "language": "en",
+          "text": "winter"
+        },
+        {
+          "language": "es",
+          "text": "invierno"
+        }
+      ],
+      "incompatible": []
+    },
+    {
+      "id": "recycled",
+      "label": "再生纤维",
+      "category": "material",
+      "required": false,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "再生纤维"
+        },
+        {
+          "language": "en",
+          "text": "recycled fiber"
+        },
+        {
+          "language": "es",
+          "text": "fibra reciclada"
+        }
+      ],
+      "incompatible": []
+    },
+    {
+      "id": "gift-box",
+      "label": "礼盒",
+      "category": "packaging",
+      "required": false,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "礼盒"
+        },
+        {
+          "language": "en",
+          "text": "gift box"
+        },
+        {
+          "language": "en",
+          "text": "gift boxes"
+        },
+        {
+          "language": "es",
+          "text": "caja de regalo"
+        },
+        {
+          "language": "es",
+          "text": "cajas de regalo"
+        }
+      ],
+      "incompatible": []
+    },
+    {
+      "id": "fast-shipping",
+      "label": "快速发货",
+      "category": "shipping",
+      "required": false,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "快速发货"
+        },
+        {
+          "language": "en",
+          "text": "fast shipping"
+        },
+        {
+          "language": "es",
+          "text": "envío rápido"
+        }
+      ],
+      "incompatible": []
+    },
+    {
+      "id": "water-resistant",
+      "label": "防泼水",
+      "category": "property",
+      "required": false,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "防泼水"
+        },
+        {
+          "language": "en",
+          "text": "water resistant"
+        },
+        {
+          "language": "es",
+          "text": "resistente al agua"
+        }
+      ],
+      "incompatible": []
+    },
+    {
+      "id": "waterproof",
+      "label": "防水",
+      "category": "property",
+      "required": false,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "防水"
+        },
+        {
+          "language": "en",
+          "text": "waterproof"
+        },
+        {
+          "language": "es",
+          "text": "impermeable"
+        }
+      ],
+      "incompatible": [
+        "water-resistant"
+      ]
+    },
+    {
+      "id": "silk",
+      "label": "丝绸",
+      "category": "material",
+      "required": false,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "丝绸"
+        },
+        {
+          "language": "en",
+          "text": "silk"
+        },
+        {
+          "language": "es",
+          "text": "seda"
+        }
+      ],
+      "incompatible": []
+    },
+    {
+      "id": "scarf",
+      "label": "围巾",
+      "category": "product",
+      "required": true,
+      "phrases": [
+        {
+          "language": "zh",
+          "text": "围巾"
+        },
+        {
+          "language": "en",
+          "text": "scarf"
+        },
+        {
+          "language": "en",
+          "text": "scarves"
+        },
+        {
+          "language": "es",
+          "text": "bufanda"
+        },
+        {
+          "language": "es",
+          "text": "bufandas"
+        }
+      ],
+      "incompatible": []
+    }
+  ]
+}

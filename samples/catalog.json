@@ -1,0 +1,49 @@
+[
+  {
+    "id": "sock-winter",
+    "title": "冬季棉袜",
+    "requiredConcepts": [
+      "cotton",
+      "sock"
+    ],
+    "allowedConcepts": [
+      "cotton",
+      "sock",
+      "winter",
+      "gift-box",
+      "fast-shipping"
+    ],
+    "quantities": [
+      {
+        "slot": "package",
+        "kind": "count",
+        "value": 24
+      },
+      {
+        "slot": "length",
+        "kind": "length",
+        "value": 200
+      }
+    ]
+  },
+  {
+    "id": "silk-scarf",
+    "title": "丝绸围巾",
+    "requiredConcepts": [
+      "silk",
+      "scarf"
+    ],
+    "allowedConcepts": [
+      "silk",
+      "scarf",
+      "gift-box"
+    ],
+    "quantities": [
+      {
+        "slot": "length",
+        "kind": "length",
+        "value": 1200
+      }
+    ]
+  }
+]
