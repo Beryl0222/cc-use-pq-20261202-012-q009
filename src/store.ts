@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
   type AuditEntry, type CaptionDocument, type State, type DraftRevision,
+  type CitationRecord, type FragmentSource,
   fail,
 } from './model.js';
 import { digest } from './signature.js';
@@ -36,9 +37,66 @@ export interface Mutation<T> {
 
 function empty(): Journal {
   return {
-    state: { schemaVersion: 1, sequence: 0, documents: [] },
+    state: { schemaVersion: 1, sequence: 0, documents: [], citations: [] },
     events: [],
   };
+}
+
+function isLanguageValue(value: unknown): boolean {
+  return value === 'zh' || value === 'en' || value === 'es';
+}
+
+function isSpanValue(value: unknown): boolean {
+  return !!value && typeof value === 'object'
+    && isInteger((value as { start: unknown }).start)
+    && isInteger((value as { end: unknown }).end)
+    && (value as { start: number }).start >= 0
+    && (value as { end: number }).end > (value as { start: number }).start;
+}
+
+function assertFragmentSource(value: unknown): FragmentSource {
+  const source = value as FragmentSource;
+  if (!source || typeof source !== 'object'
+      || typeof source.candidateId !== 'string' || !source.candidateId
+      || typeof source.documentId !== 'string' || !source.documentId
+      || typeof source.productId !== 'string' || !source.productId
+      || !isLanguageValue(source.sourceLanguage) || !isLanguageValue(source.targetLanguage)
+      || source.sourceLanguage === source.targetLanguage
+      || !isInteger(source.version) || source.version <= 0
+      || typeof source.glossaryVersion !== 'string' || !source.glossaryVersion
+      || typeof source.reportFingerprint !== 'string' || !source.reportFingerprint
+      || typeof source.publishedAt !== 'string' || !Date.parse(source.publishedAt)
+      || typeof source.reviewer !== 'string' || !source.reviewer
+      || !Array.isArray(source.sourceSentences) || !source.sourceSentences.length
+      || !Array.isArray(source.targetSentences) || !source.targetSentences.length
+      || source.sourceSentences.some(i => !isInteger(i) || i < 0)
+      || source.targetSentences.some(i => !isInteger(i) || i < 0)
+      || typeof source.sourceText !== 'string' || !source.sourceText.trim()
+      || typeof source.targetText !== 'string' || !source.targetText.trim()) {
+    fail('CORRUPT_STATE', '历史片段引用来源结构无效');
+  }
+  return source;
+}
+
+function assertCitation(value: unknown): CitationRecord {
+  const citation = value as CitationRecord;
+  if (!citation || typeof citation !== 'object'
+      || typeof citation.citationId !== 'string' || !citation.citationId
+      || typeof citation.documentId !== 'string' || !citation.documentId
+      || !isInteger(citation.version) || citation.version <= 0
+      || typeof citation.fingerprint !== 'string' || !citation.fingerprint
+      || typeof citation.candidateId !== 'string' || !citation.candidateId
+      || !isSpanValue(citation.sourceRange) || !isSpanValue(citation.targetRange)
+      || typeof citation.targetText !== 'string' || !citation.targetText
+      || typeof citation.reviewer !== 'string' || !citation.reviewer
+      || !Date.parse(citation.adoptedAt)) {
+    fail('CORRUPT_STATE', '历史片段引用记录结构无效');
+  }
+  assertFragmentSource(citation.source);
+  if (citation.source.candidateId !== citation.candidateId) {
+    fail('CORRUPT_STATE', '引用记录与来源候选不一致');
+  }
+  return citation;
 }
 
 function errno(error: unknown): string {
@@ -111,13 +169,40 @@ function validate(journal: Journal): void {
       !isInteger(journal.state.sequence) || journal.state.sequence !== journal.events.length) {
     fail('CORRUPT_STATE', '持久化版本、序号或记录清单无效');
   }
+  if (!Array.isArray(journal.state.citations)) {
+    // 兼容引入历史片段前写入的状态文件。
+    journal.state.citations = [];
+  }
   const ids = new Set<string>();
+  const documentIndex = new Map(journal.state.documents.map(doc => [doc.id, doc]));
   for (const doc of journal.state.documents) {
     assertDocument(doc);
     if (ids.has(doc.id)) {
       fail('CORRUPT_STATE', '出现重复文案编号');
     }
     ids.add(doc.id);
+  }
+  const citationIds = new Set<string>();
+  for (const raw of journal.state.citations) {
+    const citation = assertCitation(raw);
+    if (citationIds.has(citation.citationId)) {
+      fail('CORRUPT_STATE', '历史片段引用编号重复');
+    }
+    citationIds.add(citation.citationId);
+    const doc = documentIndex.get(citation.documentId);
+    if (!doc) {
+      fail('CORRUPT_STATE', '引用记录指向不存在的文案');
+    }
+    const revision = [...doc.history, doc.revision].find(item => item.version === citation.version);
+    if (!revision || revision.report.fingerprint !== citation.fingerprint) {
+      fail('CORRUPT_STATE', '引用记录所依据的文案版本或报告指纹无法回查');
+    }
+    if (citation.sourceRange.end > revision.caption.sourceText.length ||
+        citation.targetRange.end > revision.caption.targetText.length ||
+        revision.caption.targetText.slice(citation.targetRange.start, citation.targetRange.end)
+          !== citation.targetText) {
+      fail('CORRUPT_STATE', '引用记录的选用范围与当前文案不一致');
+    }
   }
   for (let i = 0; i < journal.events.length; i++) {
     const event = journal.events[i];

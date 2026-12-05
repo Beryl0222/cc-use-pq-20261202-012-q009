@@ -165,6 +165,37 @@ export interface Publication {
   reviewer: string;
 }
 
+export interface FragmentSource {
+  candidateId: string;
+  documentId: string;
+  productId: string;
+  sourceLanguage: Language;
+  targetLanguage: Language;
+  version: number;
+  glossaryVersion: string;
+  reportFingerprint: string;
+  publishedAt: string;
+  reviewer: string;
+  sourceSentences: number[];
+  targetSentences: number[];
+  sourceText: string;
+  targetText: string;
+}
+
+export interface CitationRecord {
+  citationId: string;
+  documentId: string;
+  version: number;
+  fingerprint: string;
+  candidateId: string;
+  source: FragmentSource;
+  sourceRange: Span;
+  targetRange: Span;
+  targetText: string;
+  reviewer: string;
+  adoptedAt: string;
+}
+
 export type DocumentStatus = 'editing' | 'review' | 'published';
 
 export interface CaptionDocument {
@@ -180,6 +211,7 @@ export interface State {
   schemaVersion: 1;
   sequence: number;
   documents: CaptionDocument[];
+  citations: CitationRecord[];
 }
 
 export interface AuditEntry {

@@ -8,6 +8,7 @@ import { DomainError, asRecord, asText, fail } from './model.js';
 import { Store } from './store.js';
 import { Workflow } from './workflow.js';
 import { reviewView, inventory, publicationIndex, exportPublications } from './review-view.js';
+import { Memory } from './memory.js';
 
 function read(path: string): unknown {
   return JSON.parse(readFileSync(resolve(path), 'utf8'));
@@ -57,6 +58,21 @@ function numberArg(args: Arguments, name: string): number {
   return number;
 }
 
+function rangeArg(args: Arguments, name: string): { start: number; end: number } {
+  const value = take(args, name);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    fail('INVALID_ARGUMENT', '--' + name + ' 必须是 [起点,终点] JSON 区间');
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 2
+      || !parsed.every(item => Number.isSafeInteger(item) && item >= 0)) {
+    fail('INVALID_ARGUMENT', '--' + name + ' 必须是两个非负整数构成的区间');
+  }
+  return { start: parsed[0], end: parsed[1] };
+}
+
 function checked<T>(args: Arguments, operation: () => T): T {
   if (args.options.size) {
     fail('INVALID_ARGUMENT', '未知参数: ' + [...args.options.keys()].join(', '));
@@ -80,6 +96,11 @@ function help(): string {
     'audit [--id 编号]',
     'inventory',
     'export [--product 商品编号] [--format json|csv]',
+    'memory-search --input 检索请求 JSON（含 productId、语言方向、sourceText）',
+    'memory-verify --candidate 候选编号 --input 检索请求 JSON',
+    'adopt-citation --id 编号 --version 当前版本 --fingerprint 报告指纹 --candidate 候选编号 --source-range [起点,终点] --target-range [起点,终点] --reviewer 姓名',
+    'citations --id 编号',
+    'check-citation --citation 引用编号',
     'recover-lock',
     'demo',
   ].join('\n');
@@ -132,6 +153,87 @@ function demo(corpus: string): object {
     assert.ok(comparison.removed.some(finding => finding.code === 'quantity-changed'));
     const csv = exportPublications(publicationIndex(restored.list()));
     assert.ok(csv.includes(corrected.targetText));
+
+    // 历史双语片段检索：同义/标点变化仍可召回，发布前不存在候选。
+    const memoryBefore = new Memory(analyzer, new Store(statePath).read());
+    const recall = memoryBefore.search({
+      productId: corrected.productId,
+      sourceLanguage: corrected.sourceLanguage,
+      targetLanguage: corrected.targetLanguage,
+      sourceText: '冬季纯棉袜子，十二双。长度20厘米。',
+    });
+    const reusable = recall.find(item => item.applicability.verdict === 'reusable'
+      && item.source.sourceText.includes('袜'));
+    assert.ok(reusable, '同义表达应召回已发布片段');
+    assert.equal(reusable.source.version, 2);
+    assert.ok(reusable.applicability.sharedConcepts.includes('cotton'));
+
+    // 相同词形但材料不同的片段必须改写，历史发布不构成当前正确性证明。
+    const baseCatalog = parseCatalog(read(join(corpus, 'catalog.json')), analyzer.glossary);
+    const woolCatalog = parseCatalog([
+      ...baseCatalog.map(entry => ({
+        id: entry.id,
+        title: entry.title,
+        requiredConcepts: entry.requiredConcepts,
+        allowedConcepts: entry.allowedConcepts,
+        quantities: entry.quantities,
+      })),
+      {
+        id: 'sock-wool', title: '羊毛袜', requiredConcepts: ['wool', 'sock'],
+        allowedConcepts: ['wool', 'sock', 'winter', 'gift-box', 'fast-shipping'],
+        quantities: [
+          { slot: 'package', kind: 'count' as const, value: 24 },
+          { slot: 'length', kind: 'length' as const, value: 200 },
+        ],
+      },
+    ], analyzer.glossary);
+    const woolService = new Workflow(new Store(statePath), new Analyzer(analyzer.glossary, woolCatalog));
+    const materialCheck = woolService.searchMemory({
+      productId: 'sock-wool',
+      sourceLanguage: 'zh',
+      targetLanguage: 'en',
+      sourceText: '冬季羊毛袜子，12双。长度20厘米。',
+    });
+    const cottonLike = materialCheck.find(item => item.source.sourceText.includes('棉'));
+    assert.ok(cottonLike && cottonLike.applicability.verdict === 'rewrite');
+    assert.ok(cottonLike.applicability.conflicts.some(c => c.code === 'disallowed-concept'));
+
+    // 采纳引用并保留来源，相邻句产生的阻断问题仍作为正常问题呈现，不能绕过复核。
+    const editingCaption = {
+      ...corrected,
+      sourceText: reusable.source.sourceText,
+      targetText: reusable.source.targetText,
+    };
+    const workDoc = restored.create('reuse-work', editingCaption);
+    const workFp = workDoc.revision.report.fingerprint;
+    const citation = restored.adoptCitation('reuse-work', {
+      version: workDoc.revision.version,
+      fingerprint: workFp,
+      candidateId: reusable.candidateId,
+      sourceRange: { start: 0, end: reusable.source.sourceText.length },
+      targetRange: { start: 0, end: reusable.source.targetText.length },
+      reviewer: '示例编辑',
+    });
+    const citationCheck = restored.checkCitation(citation.citationId);
+    assert.equal(citationCheck.sourceResolvable, true);
+    assert.equal(citationCheck.stillApplied, true);
+    assert.equal(citation.source.version, 2);
+    assert.equal(restored.citations('reuse-work').length, 1);
+
+    // 未发布的新稿不进入历史可用候选。
+    restored.create('unpublished-draft', {
+      ...corrected,
+      sourceText: corrected.sourceText + '欢迎关注。',
+      targetText: corrected.targetText + ' Welcome!',
+    });
+    const afterDraft = restored.searchMemory({
+      productId: corrected.productId,
+      sourceLanguage: 'zh',
+      targetLanguage: 'en',
+      sourceText: corrected.sourceText,
+    });
+    assert.ok(!afterDraft.some(item => item.source.documentId === 'unpublished-draft'));
+
     return {
       blockedBeforeCorrection: bad.map(item => item.code),
       published: publication,
@@ -139,6 +241,14 @@ function demo(corpus: string): object {
       removedFindings: comparison.removed.map(item => item.code),
       export: csv,
       restoredInventory: inventory(restored.list()),
+      memoryRecall: recall.map(item => ({
+        candidateId: item.candidateId,
+        verdict: item.applicability.verdict,
+        score: item.score,
+        source: item.source.sourceText,
+      })),
+      materialConflict: cottonLike.applicability,
+      citation: citationCheck,
     };
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -235,6 +345,35 @@ export function run(raw: string[]): unknown {
     }
     case 'recover-lock':
       return checked(args, () => ({ recovered: store.recoverLock() }));
+    case 'memory-search': {
+      const input = take(args, 'input');
+      return checked(args, () => workflow.searchMemory(read(input)));
+    }
+    case 'memory-verify': {
+      const candidate = take(args, 'candidate');
+      const input = take(args, 'input');
+      return checked(args, () => workflow.verifyCandidate(candidate, read(input)));
+    }
+    case 'adopt-citation': {
+      const id = take(args, 'id');
+      const version = numberArg(args, 'version');
+      const fingerprint = take(args, 'fingerprint');
+      const candidate = take(args, 'candidate');
+      const sourceRange = rangeArg(args, 'source-range');
+      const targetRange = rangeArg(args, 'target-range');
+      const reviewer = take(args, 'reviewer');
+      return checked(args, () => workflow.adoptCitation(id, {
+        version, fingerprint, candidateId: candidate, sourceRange, targetRange, reviewer,
+      }));
+    }
+    case 'citations': {
+      const id = take(args, 'id');
+      return checked(args, () => workflow.citations(id));
+    }
+    case 'check-citation': {
+      const citation = take(args, 'citation');
+      return checked(args, () => workflow.checkCitation(citation));
+    }
     default:
       fail('INVALID_COMMAND', '未知命令: ' + args.command);
   }

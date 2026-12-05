@@ -241,16 +241,25 @@ export class Analyzer {
   private readonly matcher: TermMatcher;
   private readonly catalog: Map<string, CatalogEntry>;
 
-  constructor(private readonly glossary: Glossary, catalog: CatalogEntry[]) {
+  constructor(readonly glossary: Glossary, catalog: CatalogEntry[]) {
     this.matcher = new TermMatcher(glossary);
     this.catalog = new Map(catalog.map(item => [item.id, item]));
   }
 
-  analyze(caption: Caption): AnalysisReport {
-    const product = this.catalog.get(caption.productId);
+  product(productId: string): CatalogEntry {
+    const product = this.catalog.get(productId);
     if (!product) {
-      fail('UNKNOWN_PRODUCT', '商品未登记: ' + caption.productId);
+      fail('UNKNOWN_PRODUCT', '商品未登记: ' + productId);
     }
+    return product;
+  }
+
+  scanText(text: string, language: Language): SegmentAnalysis {
+    return scan(text, language, this.matcher);
+  }
+
+  analyze(caption: Caption): AnalysisReport {
+    const product = this.product(caption.productId);
     const source = scan(caption.sourceText, caption.sourceLanguage, this.matcher);
     const target = scan(caption.targetText, caption.targetLanguage, this.matcher);
     const alignment = align(source, target);

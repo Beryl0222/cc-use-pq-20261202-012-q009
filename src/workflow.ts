@@ -1,11 +1,16 @@
 import {
   type Caption, type CaptionDocument, type DraftRevision,
   type Publication, type State, type Decision, type Finding,
+  type CitationRecord,
   asId, asText, fail,
 } from './model.js';
 import { parseCaption } from './glossary.js';
 import { Analyzer } from './analyzer.js';
 import { Store } from './store.js';
+import {
+  Memory, buildCitation, parseSearchRequest,
+  type Adoption, type CitationCheck, type FragmentCandidate, type SearchRequest,
+} from './memory.js';
 
 type Clock = () => string;
 
@@ -295,5 +300,83 @@ export class Workflow {
       added: after.report.findings.filter(f => !left.has(f.id)),
       removed: before.report.findings.filter(f => !right.has(f.id)),
     };
+  }
+
+  private memory(): Memory {
+    return new Memory(this.analyzer, this.store.read(), this.clock);
+  }
+
+  searchMemory(input: unknown): FragmentCandidate[] {
+    const request: SearchRequest = parseSearchRequest(input);
+    return this.memory().search(request);
+  }
+
+  verifyCandidate(candidateId: string, input: unknown) {
+    const request = parseSearchRequest(input);
+    return {
+      candidateId: asId(candidateId, '候选编号'),
+      applicability: this.memory().verifyCandidate(asId(candidateId, '候选编号'), request),
+    };
+  }
+
+  adoptCitation(id: string, action: {
+    version: number;
+    fingerprint: string;
+    candidateId: string;
+    sourceRange: { start: number; end: number };
+    targetRange: { start: number; end: number };
+    reviewer: string;
+  }): CitationRecord {
+    const candidateId = asId(action.candidateId, '候选编号');
+    const reviewer = asText(action.reviewer, '采纳人', 100);
+    const time = this.now();
+    return this.store.transact(state => {
+      const doc = getDocument(state, id);
+      checkVersion(doc, action.version);
+      checkFingerprint(doc.revision, action.fingerprint);
+      if (doc.status !== 'editing') {
+        fail('INVALID_TRANSITION', '只有编辑中的文案可以采纳历史片段引用');
+      }
+      const source = new Memory(this.analyzer, state, this.clock).sourceOf(candidateId);
+      const adoption: Adoption = {
+        documentId: id,
+        version: action.version,
+        candidateId,
+        sourceRange: action.sourceRange,
+        targetRange: action.targetRange,
+        reviewer,
+      };
+      const citation = buildCitation(doc, source, adoption, time);
+      state.citations.push(citation);
+      return {
+        output: citation,
+        action: 'adopt-citation',
+        documentId: id,
+        version: action.version,
+        time,
+      };
+    });
+  }
+
+  citations(id: string): CitationRecord[] {
+    getDocument(this.store.read(), id);
+    return this.store.read().citations
+      .filter(citation => citation.documentId === id)
+      .map(citation => structuredClone(citation));
+  }
+
+  checkCitation(citationId: string): CitationCheck {
+    const id = asId(citationId, '引用编号');
+    const state = this.store.read();
+    const citation = state.citations.find(item => item.citationId === id);
+    if (!citation) {
+      fail('UNKNOWN_CITATION', '未找到历史片段引用: ' + id);
+    }
+    const doc = state.documents.find(item => item.id === citation.documentId);
+    if (!doc) {
+      fail('UNKNOWN_DOCUMENT', '引用所对应的文案已不存在');
+    }
+    return new Memory(this.analyzer, state, this.clock).checkCitation(
+      structuredClone(citation), structuredClone(doc));
   }
 }
